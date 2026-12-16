@@ -1,8 +1,10 @@
 /* ختمة اليوم — service worker
-   Shell is precached; page images and juz text are cached as they are used,
-   so a page he already opened still opens without a connection. */
+   Shell and juz text are precached on install. The 604 page images live in
+   their own named cache (khatma-pages-v1) so the download control in «حسابي»
+   can fill it, count it and delete it without touching the shell. */
 
-const VERSION = 'khatma-v4';
+const VERSION = 'khatma-v5';
+const PAGES = 'khatma-pages-v1';
 const SHELL = [
   './',
   './index.html',
@@ -15,21 +17,30 @@ const SHELL = [
   './icons/apple-touch-icon-180.png',
 ];
 
+const isPageImage = (pathname) => /\/assets\/\d{3}-[^/]+\.(webp|png)$/.test(pathname);
+
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(VERSION)
-      .then((cache) => cache.addAll(SHELL))
-      .then(() => self.skipWaiting())
-      .catch(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(VERSION);
+    const list = SHELL.slice();
+    try {
+      const res = await fetch('./data/pages.json', { cache: 'no-cache' });
+      const data = await res.json();
+      (data.juzFiles || []).forEach((f) => list.push('./assets/' + f));
+    } catch (e) { /* the shell still works without the text */ }
+    try { await cache.addAll(list); } catch (e) { /* keep what we can */ }
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys.filter((k) => k !== VERSION && k !== PAGES).map((k) => caches.delete(k))
+    );
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
@@ -48,6 +59,19 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
     );
+    return;
+  }
+
+  /* mushaf pages: their own cache, filled by the download control or on first view */
+  if (isPageImage(url.pathname)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(PAGES);
+      const hit = await cache.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+      return res;
+    })().catch(() => caches.match(req).then((r) => r || Response.error())));
     return;
   }
 

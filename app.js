@@ -442,6 +442,7 @@ const FONT_LABEL = { sm: 'صغير', md: 'متوسط', lg: 'كبير' };
 let confirmReset = false;
 
 function screenAccount() {
+  if (!offlineBusy) { offlineBusy = true; refreshOfflineCount().finally(() => { offlineBusy = false; }); }
   const read = pagesRead();
   const pct = Math.round((read / TOTAL_PAGES) * 100);
   const standalone = isStandalone();
@@ -541,7 +542,182 @@ function screenAccount() {
         <button class="btn btn-soft" data-act="reset-cancel">إلغاء</button>
       </div></div>` : ''}
   </section>
+
+  <div class="sec-head"><h2 class="sec-title">القراءة بدون نت</h2></div>
+  ${offlineBlock()}
   ${credit}`;
+}
+
+/* ---------- offline pages ---------- */
+const PAGE_CACHE = 'khatma-pages-v1';
+const OFFLINE_KEY = 'khatma.offline.v1';
+let confirmDeletePages = false;
+let offlineCount = -1;
+let offlineBusy = false;
+let dl = { running: false, done: 0, total: TOTAL_PAGES, bytes: 0, failed: 0, err: '', stop: false };
+
+const fmtMB = (b) => ar((Math.round((b / 1048576) * 10) / 10).toFixed(1)).replace('.', '٫') + ' ميجابايت';
+
+function offlineSaved() {
+  const s = lsGet(OFFLINE_KEY, null);
+  return s && typeof s === 'object' && typeof s.count === 'number' ? s : null;
+}
+
+async function pageCacheCount() {
+  if (!('caches' in window)) return 0;
+  try {
+    const c = await caches.open(PAGE_CACHE);
+    return (await c.keys()).length;
+  } catch (e) { return 0; }
+}
+
+async function storageEstimate() {
+  if (!navigator.storage || !navigator.storage.estimate) return null;
+  try { return await navigator.storage.estimate(); } catch (e) { return null; }
+}
+
+async function refreshOfflineCount() {
+  const n = await pageCacheCount();
+  const prev = offlineCount;
+  offlineCount = n;
+  const s = offlineSaved();
+  if (!s || s.count !== n) lsSet(OFFLINE_KEY, { count: n, bytes: s && s.bytes ? s.bytes : 0, at: s ? s.at : null });
+  if (prev !== n && route().name === 'account') render();
+}
+
+function updateDlUI() {
+  const bar = document.getElementById('dl-bar-i');
+  const line = document.getElementById('dl-line');
+  if (bar) bar.style.width = Math.round((dl.done / dl.total) * 100) + '%';
+  if (line) line.textContent = `${ar(dl.done)} من ${ar(dl.total)} صفحة · ${fmtMB(dl.bytes)}`;
+}
+
+async function downloadPages() {
+  if (dl.running) return;
+  if (!('caches' in window)) { toast('المتصفح ده مش بيسمح بالحفظ بدون نت'); return; }
+  confirmDeletePages = false;
+  dl = { running: true, done: 0, total: TOTAL_PAGES, bytes: 0, failed: 0, err: '', stop: false };
+  render();
+  let cache = null;
+  try { cache = await caches.open(PAGE_CACHE); } catch (e) { dl = { ...dl, running: false, err: 'nocache' }; render(); return; }
+  try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) { /* optional */ }
+  let cursor = 0;
+  const worker = async () => {
+    while (!dl.stop) {
+      const idx = cursor++;
+      if (idx >= D.img.length) return;
+      const url = './assets/' + D.img[idx];
+      try {
+        const hit = await cache.match(url);
+        if (hit) { dl.done += 1; updateDlUI(); continue; }
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const blob = await res.blob();
+        await cache.put(url, new Response(blob, { headers: { 'Content-Type': res.headers.get('Content-Type') || 'image/webp' } }));
+        dl.bytes += blob.size;
+      } catch (e) {
+        const msg = (e && (e.name || '') + ' ' + (e.message || '')) || '';
+        if (/quota/i.test(msg)) { dl.stop = true; dl.err = 'quota'; return; }
+        dl.failed += 1;
+      }
+      dl.done += 1;
+      if (dl.done % 8 === 0) updateDlUI();
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  const count = await pageCacheCount();
+  const est = await storageEstimate();
+  lsSet(OFFLINE_KEY, {
+    count,
+    bytes: dl.bytes,
+    at: Date.now(),
+    free: est && est.quota ? est.quota - (est.usage || 0) : null,
+  });
+  offlineCount = count;
+  const quotaHit = dl.err === 'quota';
+  const failed = dl.failed;
+  dl.running = false;
+  render();
+  if (count >= TOTAL_PAGES) toast('تمام، الصفحات كلها بقت على الجهاز');
+  else if (count > 0) toast(`نزل ${ar(count)} صفحة، والباقي محتاج نت`);
+  else if (quotaHit) toast('مفيش مساحة على الجهاز');
+  else if (failed) toast('مش قادر أنزّل. اتأكد من النت وجرب تاني');
+}
+
+async function deletePages() {
+  try { await caches.delete(PAGE_CACHE); } catch (e) { /* ignore */ }
+  lsSet(OFFLINE_KEY, { count: 0, bytes: 0, at: Date.now() });
+  offlineCount = 0;
+  confirmDeletePages = false;
+  render();
+  toast('مسحت الصفحات المنزّلة');
+}
+
+function offlineBlock() {
+  const total = TOTAL_PAGES;
+  const need = (D && D.imgBytes) || 0;
+  const saved = offlineSaved();
+  const count = offlineCount >= 0 ? offlineCount : (saved ? saved.count : 0);
+  const bytes = saved && saved.bytes && saved.count === count ? saved.bytes : Math.round(need * (count / total));
+
+  if (dl.running) {
+    const pct = Math.round((dl.done / dl.total) * 100);
+    return `<section class="card card-pad">
+      <p class="row-title">بنزّل الصفحات…</p>
+      <p class="row-sub" id="dl-line">${ar(dl.done)} من ${ar(dl.total)} صفحة · ${fmtMB(dl.bytes)}</p>
+      <div class="dl-bar"><i id="dl-bar-i" style="width:${pct}%"></i></div>
+      <p class="row-sub" style="margin-top:10px">سيب الصفحة دي مفتوحة لحد ما التنزيل يخلص.</p>
+    </section>`;
+  }
+
+  if (count >= total) {
+    return `<section class="card"><div class="rows">
+      <div class="row"><div class="row-main">
+        <p class="row-title">الصفحات متاحة بدون نت</p>
+        <p class="row-sub">${ar(total)} صفحة محفوظة على الجهاز · واخدة ${fmtMB(bytes)}</p></div>
+        <div class="row-side" style="color:var(--gold)">${ICON.check}</div></div>
+      <div class="row"><div class="row-main"><p class="row-title">امسح الصفحات المنزّلة</p>
+        <p class="row-sub">بعد المسح، الصفحات اللي فتحتها قبل كده بس هي اللي تفضل شغالة بدون نت.</p></div>
+        <div class="row-side"><button class="btn btn-soft btn-sm" data-act="dl-delete-ask">امسح</button></div></div>
+    </div>
+    ${confirmDeletePages ? `<div class="confirm-box">
+      <p>هتتمسح ${ar(total)} صفحة منزّلة (${fmtMB(bytes)}). تقدر تنزلها تاني في أي وقت.</p>
+      <div class="btns">
+        <button class="btn btn-danger" data-act="dl-delete-do">أيوة، امسح</button>
+        <button class="btn btn-soft" data-act="dl-delete-cancel">إلغاء</button>
+      </div></div>` : ''}
+    </section>`;
+  }
+
+  if (count > 0) {
+    const quotaNote = dl.err === 'quota' && saved && saved.free != null
+      ? `<p class="row-sub" style="margin-top:6px;color:var(--danger)">المتصفح وقف عند ${fmtMB(saved.free)} فاضلة على الجهاز، والصفحات كلها محتاجة ${fmtMB(need)}. اللي نزل شغال بدون نت.</p>`
+      : '';
+    return `<section class="card"><div class="rows">
+      <div class="row"><div class="row-main">
+        <p class="row-title">نزل ${ar(count)} صفحة من ${ar(total)}</p>
+        <p class="row-sub">واخدة ${fmtMB(bytes)} · الباقي محتاج نت عشان ينزل.</p>${quotaNote}</div>
+        <div class="row-side"><button class="btn btn-green btn-sm" data-act="dl-start">كمّل</button></div></div>
+      <div class="row"><div class="row-main"><p class="row-title">امسح اللي نزل</p>
+        <p class="row-sub">هترجع تقرا بالنت زي الأول.</p></div>
+        <div class="row-side"><button class="btn btn-soft btn-sm" data-act="dl-delete-ask">امسح</button></div></div>
+    </div>
+    ${confirmDeletePages ? `<div class="confirm-box">
+      <p>هتتمسح ${ar(count)} صفحة منزّلة (${fmtMB(bytes)}).</p>
+      <div class="btns">
+        <button class="btn btn-danger" data-act="dl-delete-do">أيوة، امسح</button>
+        <button class="btn btn-soft" data-act="dl-delete-cancel">إلغاء</button>
+      </div></div>` : ''}
+    </section>`;
+  }
+
+  return `<section class="card"><div class="rows"><div class="row">
+    <div class="row-main">
+      <p class="row-title">نزّل كل الصفحات للقراءة بدون نت</p>
+      <p class="row-sub">${ar(total)} صفحة · حوالي ${fmtMB(need)}. تنزيل مرة واحدة، وبعدها تقرا من غير نت خالص.</p>
+    </div>
+    <div class="row-side"><button class="btn btn-green btn-sm" data-act="dl-start">نزّل</button></div>
+  </div></div></section>`;
 }
 
 /* ---------- reader ---------- */
@@ -650,7 +826,7 @@ function makeReader(start, initialMode) {
       if (sk) sk.remove();
     };
     img.onerror = () => {
-      zl.innerHTML = '<div class="paper-skeleton">مش قادر أحمّل الصفحة. اتأكد من النت وجرب تاني.</div>';
+      zl.innerHTML = '<div class="paper-skeleton">مش قادر أفتح الصفحة دي. لو مفيش نت، نزّل كل الصفحات من «حسابي» الأول.</div>';
     };
     img.src = './assets/' + D.img[page - 1];
     zl.appendChild(img);
@@ -902,6 +1078,10 @@ document.body.addEventListener('click', (e) => {
     render();
     return;
   }
+  if (act === 'dl-start') { downloadPages(); return; }
+  if (act === 'dl-delete-ask') { confirmDeletePages = true; render(); return; }
+  if (act === 'dl-delete-cancel') { confirmDeletePages = false; render(); return; }
+  if (act === 'dl-delete-do') { deletePages(); return; }
   if (act === 'install') { doInstall(); return; }
   if (readerCtl && readerCtl.act(act, el)) return;
 });
