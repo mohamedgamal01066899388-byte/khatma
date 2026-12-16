@@ -2,7 +2,7 @@
    Shell is precached; page images and juz text are cached as they are used,
    so a page he already opened still opens without a connection. */
 
-const VERSION = 'khatma-v3';
+const VERSION = 'khatma-v4';
 const SHELL = [
   './',
   './index.html',
