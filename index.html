@@ -3,25 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ختمة القرآن الكريم</title>
-<meta name="description" content="ختمة القرآن الكريم في ٣٠ يومًا، بصفحات مصحف المدينة.">
+<title>ختمة اليوم</title>
+<meta name="description" content="مصحفك. رفيقك حتى تتمّ الختمة">
 <meta name="theme-color" content="#07322A">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="ختمة">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ختمة اليوم">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="./app.css">
 <style>
-    html { background: #04201B; }
-    body { background: #04201B; margin: 0; display: flex; justify-content: center; }
-    #root { width: 100%; max-width: 560px; }
+  html,body{margin:0;background:#F6EFDF}
+  #app{min-height:100dvh}
+  .boot{min-height:60vh;display:grid;place-items:center;color:#6C7C74;font-family:system-ui,-apple-system,sans-serif;font-size:14px}
 </style>
-  <script type="module" crossorigin src="./assets/index-CXe_tWbJ.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Bf01Cz_f.css">
 </head>
 <body>
-<div id="root"></div>
+<div id="app" class="app" data-route="home"><div class="boot">ختمة اليوم…</div></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="./app.js"></script>
 </body>
 </html>
