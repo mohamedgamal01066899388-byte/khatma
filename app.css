@@ -533,3 +533,33 @@ input[type="range"].page-slider::-moz-range-thumb{width:14px;height:14px;border:
 @media (prefers-reduced-motion:reduce){
   *{animation:none !important;transition:none !important}
 }
+
+/* ---------- offline download: the quiet row on home ---------- */
+.offline-strip{display:flex;align-items:center;gap:10px;margin:14px 2px 0;padding:10px 12px;
+  border-radius:14px;background:var(--green-100);border:1px solid rgba(7,50,42,.08)}
+.offline-strip .os-main{flex:1;min-width:0}
+.offline-strip .os-line{margin:0;font-size:12px;line-height:1.5;font-weight:600;color:var(--green-700)}
+.offline-strip .os-sub{font-weight:400;color:var(--muted)}
+.offline-strip .os-check{display:flex;color:var(--gold)}
+.offline-strip .os-link{font-size:11.5px;color:var(--green-700);text-decoration:none;opacity:.75;white-space:nowrap}
+.offline-strip.is-done{background:rgba(196,160,74,.12);border-color:rgba(196,160,74,.26)}
+.offline-strip.is-off{background:rgba(166,57,47,.07);border-color:rgba(166,57,47,.18)}
+.offline-strip.is-off .os-line{color:var(--danger)}
+.offline-strip .os-dot{width:8px;height:8px;border-radius:50%;background:var(--gold);flex:0 0 auto;
+  animation:osPulse 1.4s ease-in-out infinite}
+.offline-strip .os-dot.is-off{background:var(--danger);animation:none}
+@keyframes osPulse{0%,100%{opacity:.3}50%{opacity:1}}
+.os-bar{height:4px;border-radius:99px;background:rgba(7,50,42,.12);overflow:hidden;margin-top:6px}
+.os-bar > i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--gold-2),var(--gold));
+  transition:width .3s ease}
+.app.is-night .offline-strip{background:rgba(246,239,223,.07);border-color:rgba(246,239,223,.12)}
+.app.is-night .offline-strip .os-line,.app.is-night .offline-strip .os-link{color:#F6EFDF}
+.app.is-night .os-bar{background:rgba(246,239,223,.16)}
+.offline-ask .btns{display:flex;gap:8px;margin-top:12px}
+@media (prefers-reduced-motion:reduce){.offline-strip .os-dot{animation:none}}
+
+/* ---------- reader: page that is not on the device ---------- */
+.paper-fallback{display:grid;place-items:center;align-content:center;gap:14px;padding:28px 18px;
+  text-align:center;color:var(--muted);font-size:13px;line-height:1.9;min-height:52vh}
+.paper-fallback p{margin:0;max-width:26em}
+.paper-fallback .pf-btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}

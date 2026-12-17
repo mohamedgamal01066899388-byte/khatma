@@ -1,9 +1,11 @@
 /* ختمة اليوم — service worker
    Shell and juz text are precached on install. The 604 page images live in
-   their own named cache (khatma-pages-v1) so the download control in «حسابي»
-   can fill it, count it and delete it without touching the shell. */
+   their own named cache (khatma-pages-v1) so the app can fill it by itself on
+   first open (and «حسابي» can count it, finish it or delete it) without
+   touching the shell. The pages cache name stays v1 across shell versions so a
+   finished download survives an update. */
 
-const VERSION = 'khatma-v5';
+const VERSION = 'khatma-v6';
 const PAGES = 'khatma-pages-v1';
 const SHELL = [
   './',
