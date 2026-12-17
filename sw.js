@@ -5,7 +5,7 @@
    touching the shell. The pages cache name stays v1 across shell versions so a
    finished download survives an update. */
 
-const VERSION = 'khatma-v7';
+const VERSION = 'khatma-v8';
 const PAGES = 'khatma-pages-v1';
 const SHELL = [
   './',
@@ -83,7 +83,9 @@ self.addEventListener('fetch', (event) => {
   if (isAppCode(url.pathname)) {
     event.respondWith((async () => {
       try {
-        const res = await fetch(req);
+        /* reload, not the HTTP cache: Pages serves app.js with a 10 minute
+           max-age, and a stale copy is exactly what we are trying to avoid */
+        const res = await fetch(req, { cache: 'reload' });
         if (res && res.ok) {
           const copy = res.clone();
           caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {});
