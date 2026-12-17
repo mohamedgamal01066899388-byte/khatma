@@ -665,56 +665,65 @@ async function runDownload({ force = false, quiet = false } = {}) {
   paintAuto();
 
   let idx = 0;
-  while (!autoStop && idx < D.img.length) {
-    const batch = [];
-    while (batch.length < CHUNK && idx < D.img.length) {
-      const file = D.img[idx++];
-      if (have.has(pageUrl(file))) continue;
-      batch.push(file);
+  /* one flaky request should not leave the whole app saying "not available" */
+  for (let pass = 0; pass < 3 && !autoStop; pass++) {
+    if (pass > 0) {
+      if (!auto.failed || !navigator.onLine) break;
+      auto.failed = 0;
+      idx = 0;
+      await new Promise((r) => setTimeout(r, 1200));
     }
-    if (!batch.length) continue;
+    while (!autoStop && idx < D.img.length) {
+      const batch = [];
+      while (batch.length < CHUNK && idx < D.img.length) {
+        const file = D.img[idx++];
+        if (have.has(pageUrl(file))) continue;
+        batch.push(file);
+      }
+      if (!batch.length) continue;
 
-    let bi = 0;
-    const worker = async () => {
-      while (!autoStop && bi < batch.length) {
-        const file = batch[bi++];
-        const url = './assets/' + file;
-        try {
-          const res = await fetch(url, { cache: 'no-store' });
-          if (!res.ok) throw new Error('HTTP ' + res.status);
-          const blob = await res.blob();
-          await cache.put(url, new Response(blob, {
-            headers: { 'Content-Type': res.headers.get('Content-Type') || 'image/webp' },
-          }));
-          bytes += blob.size;
-          have.add(pageUrl(file));
-          auto.done += 1;
-        } catch (e) {
-          const msg = ((e && e.name) || '') + ' ' + ((e && e.message) || '');
-          if (/quota/i.test(msg)) {
-            autoStop = true;
-            auto.err = 'quota';
-            auto.status = 'quota';
-            auto.off = true;
-            auto.why = 'quota';
-            return;
-          }
-          auto.failed += 1;
-          if (!navigator.onLine) {
-            autoStop = true;
-            auto.err = 'net';
-            auto.status = 'offline';
-            return;
+      let bi = 0;
+      const worker = async () => {
+        while (!autoStop && bi < batch.length) {
+          const file = batch[bi++];
+          const url = './assets/' + file;
+          try {
+            const res = await fetch(url, { cache: 'no-store' });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const blob = await res.blob();
+            await cache.put(url, new Response(blob, {
+              headers: { 'Content-Type': res.headers.get('Content-Type') || 'image/webp' },
+            }));
+            bytes += blob.size;
+            have.add(pageUrl(file));
+            auto.done += 1;
+          } catch (e) {
+            const msg = ((e && e.name) || '') + ' ' + ((e && e.message) || '');
+            if (/quota/i.test(msg)) {
+              autoStop = true;
+              auto.err = 'quota';
+              auto.status = 'quota';
+              auto.off = true;
+              auto.why = 'quota';
+              return;
+            }
+            auto.failed += 1;
+            if (!navigator.onLine) {
+              autoStop = true;
+              auto.err = 'net';
+              auto.status = 'offline';
+              return;
+            }
           }
         }
-      }
-    };
-    await Promise.all(Array.from({ length: CONC }, () => worker()));
-    auto.bytes = bytes;
-    autoSave();
-    paintAuto();
-    if (autoStop) break;
-    await yieldToUI();
+      };
+      await Promise.all(Array.from({ length: CONC }, () => worker()));
+      auto.bytes = bytes;
+      autoSave();
+      paintAuto();
+      if (autoStop) break;
+      await yieldToUI();
+    }
   }
 
   const count = await pagesPresent();
