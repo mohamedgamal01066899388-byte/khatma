@@ -587,22 +587,24 @@ function offlineSaved() {
   return s && typeof s === 'object' && typeof s.count === 'number' ? s : null;
 }
 
+/* the app can sit at the root of a domain or under /khatma/ on Pages, so pages
+   are identified by their full URL, resolved from wherever the app is served */
+function pageUrl(file) {
+  try { return new URL('./assets/' + file, location.href).href; } catch (e) { return './assets/' + file; }
+}
+
 async function cachePaths() {
   if (!('caches' in window)) return new Set();
   try {
     const c = await caches.open(PAGE_CACHE);
-    const out = new Set();
-    for (const req of await c.keys()) {
-      try { out.add(new URL(req.url).pathname); } catch (e) { /* ignore */ }
-    }
-    return out;
+    return new Set((await c.keys()).map((req) => req.url));
   } catch (e) { return new Set(); }
 }
 
 async function pagesPresent() {
   if (!D || !Array.isArray(D.img)) return 0;
   const have = await cachePaths();
-  return D.img.reduce((n, f) => n + (have.has('/assets/' + f) ? 1 : 0), 0);
+  return D.img.reduce((n, f) => n + (have.has(pageUrl(f)) ? 1 : 0), 0);
 }
 
 async function storageEstimate() {
@@ -659,7 +661,7 @@ async function runDownload({ force = false, quiet = false } = {}) {
 
   const have = await cachePaths();
   let bytes = auto.bytes || 0;
-  auto.done = D.img.reduce((n, f) => n + (have.has('/assets/' + f) ? 1 : 0), 0);
+  auto.done = D.img.reduce((n, f) => n + (have.has(pageUrl(f)) ? 1 : 0), 0);
   paintAuto();
 
   let idx = 0;
@@ -667,7 +669,7 @@ async function runDownload({ force = false, quiet = false } = {}) {
     const batch = [];
     while (batch.length < CHUNK && idx < D.img.length) {
       const file = D.img[idx++];
-      if (have.has('/assets/' + file)) continue;
+      if (have.has(pageUrl(file))) continue;
       batch.push(file);
     }
     if (!batch.length) continue;
@@ -685,7 +687,7 @@ async function runDownload({ force = false, quiet = false } = {}) {
             headers: { 'Content-Type': res.headers.get('Content-Type') || 'image/webp' },
           }));
           bytes += blob.size;
-          have.add('/assets/' + file);
+          have.add(pageUrl(file));
           auto.done += 1;
         } catch (e) {
           const msg = ((e && e.name) || '') + ' ' + ((e && e.message) || '');
