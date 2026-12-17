@@ -5,7 +5,7 @@
    touching the shell. The pages cache name stays v1 across shell versions so a
    finished download survives an update. */
 
-const VERSION = 'khatma-v6';
+const VERSION = 'khatma-v7';
 const PAGES = 'khatma-pages-v1';
 const SHELL = [
   './',
@@ -20,6 +20,9 @@ const SHELL = [
 ];
 
 const isPageImage = (pathname) => /\/assets\/\d{3}-[^/]+\.(webp|png)$/.test(pathname);
+/* app code changes far more often than the shell list does; fetching it fresh
+   keeps a client from running last week's script out of the cache */
+const isAppCode = (pathname) => /\/(app\.js|app\.css)$/.test(pathname);
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -74,6 +77,23 @@ self.addEventListener('fetch', (event) => {
       if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
       return res;
     })().catch(() => caches.match(req).then((r) => r || Response.error())));
+    return;
+  }
+
+  if (isAppCode(url.pathname)) {
+    event.respondWith((async () => {
+      try {
+        const res = await fetch(req);
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      } catch (e) {
+        const hit = await caches.match(req);
+        return hit || Response.error();
+      }
+    })());
     return;
   }
 
